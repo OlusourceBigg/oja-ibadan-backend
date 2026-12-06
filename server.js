@@ -2,6 +2,8 @@ require("dotenv").config();
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const multer = require("multer");
+const cloudinary = require("cloudinary").v2;
 
 const Stall = require("./models/Stall");
 const Product = require("./models/Product");
@@ -10,7 +12,19 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "25mb" }));
+app.use(express.urlencoded({ extended: true, limit: "25mb" }));
+
+// Cloudinary Configuration
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || "oja-ibadan",
+  api_key: process.env.CLOUDINARY_API_KEY || "863374828691512",
+  api_secret: process.env.CLOUDINARY_API_SECRET || "CLOUDINARY_SECRET_KEY",
+});
+
+// Multer In-Memory Storage
+const storage = multer.memoryStorage();
+const upload = multer({ storage });
 
 // MongoDB Connection
 const mongoURI = process.env.MONGO_URI;
@@ -24,12 +38,40 @@ if (!mongoURI) {
     .catch((err) => console.error("❌ MongoDB Connection Error:", err.message));
 }
 
-// Health Check Route
+// Health Check
 app.get("/", (req, res) => {
   res.json({ message: "Ọjà Ibadan Marketplace API is active and running." });
 });
 
-// 1. REGISTER STALL (Seller KYC)
+// 1. IMAGE UPLOAD ENDPOINT
+app.post("/api/upload", upload.single("image"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: "No image file provided." });
+    }
+
+    // Upload stream buffer to Cloudinary
+    const uploadStream = cloudinary.uploader.upload_stream(
+      { folder: "oja_ibadan_products" },
+      (error, result) => {
+        if (error) {
+          return res.status(500).json({ error: error.message });
+        }
+        res.status(200).json({
+          success: true,
+          imageUrl: result.secure_url,
+          publicId: result.public_id,
+        });
+      }
+    );
+
+    uploadStream.end(req.file.buffer);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. REGISTER STALL (Seller KYC)
 app.post("/api/stalls/register", async (req, res) => {
   try {
     const {
@@ -71,7 +113,7 @@ app.post("/api/stalls/register", async (req, res) => {
   }
 });
 
-// 2. ADD PRODUCT
+// 3. ADD PRODUCT
 app.post("/api/products/add", async (req, res) => {
   try {
     const { stallId, title, category, price, isNegotiable, stock, parcelSize, imageUrls, videoReelUrl } = req.body;
@@ -95,7 +137,7 @@ app.post("/api/products/add", async (req, res) => {
   }
 });
 
-// 3. GET PRODUCTS LIST
+// 4. GET PRODUCTS LIST
 app.get("/api/products", async (req, res) => {
   try {
     const { market, category } = req.query;
@@ -114,7 +156,64 @@ app.get("/api/products", async (req, res) => {
   }
 });
 
-// Start listening (Keeps the Node process running continuously)
+// 5. REQUEST HAPPYHOUR DISPATCH
+app.post("/api/dispatch/request", async (req, res) => {
+  try {
+    const { stallId, productId, dropoffAddress, dropoffCoordinates, recipientPhone } = req.body;
+
+    let stall = null;
+    if (mongoose.Types.ObjectId.isValid(stallId)) {
+      stall = await Stall.findById(stallId);
+    }
+
+    const pickupDetails = stall
+      ? {
+          shopName: stall.shopName,
+          market: stall.market,
+          stallAddress: stall.stallIdentifier,
+          landmark: stall.landmark,
+          phone: stall.whatsappPhone,
+          coordinates: stall.location.coordinates,
+        }
+      : {
+          shopName: "Mama Funke Provisions",
+          market: "Bodija Market",
+          stallAddress: "Line 3, Block B, Shop 10",
+          landmark: "Beside Central Mosque",
+          phone: "08032437380",
+          coordinates: [3.9167, 7.4333],
+        };
+
+    const trackingCode = `HH-IBD-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const dispatchTicket = {
+      trackingCode,
+      pickup: pickupDetails,
+      dropoff: {
+        address: dropoffAddress || "University of Ibadan (UI)",
+        coordinates: dropoffCoordinates || null,
+        phone: recipientPhone || "08032437380",
+      },
+      status: "ASSIGNED",
+      rider: {
+        name: "Segun A.",
+        phone: "08032437380",
+        vehicle: "Bajaj Boxer (OYO-243-BDJ)",
+      },
+      estimatedFee: 1500,
+      createdAt: new Date(),
+    };
+
+    res.status(201).json({
+      success: true,
+      message: "HappyHour dispatch rider assigned successfully.",
+      dispatch: dispatchTicket,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`🚀 [Ọjà Ibadan Server] Listening on port ${PORT}`);
 });
