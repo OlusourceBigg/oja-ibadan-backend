@@ -8,18 +8,15 @@ const cloudinary = require("cloudinary").v2;
 const Stall = require("./models/Stall");
 const Product = require("./models/Product");
 
-const stallRoutes = require("./routes/stallRoutes");
-const productRoutes = require("./routes/productRoutes");
-
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// 1. Global Middleware FIRST (before any routes)
+// 1. Global Middleware FIRST
 app.use(cors());
 app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
-// 2. Cloudinary Configuration (strictly from environment variables)
+// 2. Cloudinary Configuration (reads strictly from Render Environment Variables)
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
@@ -46,11 +43,7 @@ app.get("/", (req, res) => {
   res.json({ message: "Ọjà Ibadan Marketplace API is active and running." });
 });
 
-// 6. Mounted Modular Routes
-app.use("/api/stalls", stallRoutes);
-app.use("/api/products", productRoutes);
-
-// 7. Standalone Image Upload Endpoint (used by mobile app)
+// 6. IMAGE UPLOAD ENDPOINT
 app.post("/api/upload", upload.single("image"), async (req, res) => {
   try {
     if (!req.file) {
@@ -77,7 +70,7 @@ app.post("/api/upload", upload.single("image"), async (req, res) => {
   }
 });
 
-// 8. Register Stall (Seller KYC)
+// 7. REGISTER STALL (Seller KYC)
 app.post("/api/stalls/register", async (req, res) => {
   try {
     const {
@@ -119,7 +112,7 @@ app.post("/api/stalls/register", async (req, res) => {
   }
 });
 
-// 9. Add Product (JSON route)
+// 8. ADD PRODUCT
 app.post("/api/products/add", async (req, res) => {
   try {
     const {
@@ -153,7 +146,28 @@ app.post("/api/products/add", async (req, res) => {
   }
 });
 
-// 10. Request HappyHour Dispatch
+// 9. GET PRODUCTS LIST (used by Explore & My Stall tabs)
+app.get("/api/products", async (req, res) => {
+  try {
+    const { market, category } = req.query;
+    const filter = { isAvailable: true };
+    if (category) filter.category = category;
+
+    const products = await Product.find(filter)
+      .populate("stallId")
+      .sort({ createdAt: -1 });
+
+    const filtered = market
+      ? products.filter((p) => p.stallId && p.stallId.market === market)
+      : products;
+
+    res.json({ success: true, count: filtered.length, products: filtered });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 10. REQUEST HAPPYHOUR DISPATCH
 app.post("/api/dispatch/request", async (req, res) => {
   try {
     const { stallId, dropoffAddress, dropoffCoordinates, recipientPhone } = req.body;
