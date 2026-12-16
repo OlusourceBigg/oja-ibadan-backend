@@ -1,64 +1,74 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
-const StallSchema = new mongoose.Schema(
+const stallSchema = new mongoose.Schema(
   {
     shopName: {
       type: String,
-      required: true,
+      required: [true, 'Shop name is required'],
+      trim: true,
+    },
+    ownerName: {
+      type: String,
+      required: [true, 'Owner name is required'],
       trim: true,
     },
     market: {
       type: String,
-      required: true,
+      required: [true, 'Market location is required'],
+      enum: [
+        'Bodija Market',
+        'Gbagi Market',
+        'Dugbe Market',
+        'Alesinloye Market',
+        'Challenge Market',
+        'Oje Market',
+      ],
+    },
+    stallAddress: {
+      type: String,
+      required: [true, 'Stall number or line location is required'],
       trim: true,
     },
-    stallIdentifier: {
+    phone: {
       type: String,
-      required: true,
+      required: [true, 'Phone/WhatsApp number is required'],
       trim: true,
     },
-    landmark: {
+    category: {
       type: String,
-      required: true,
+      required: [true, 'Main category is required'],
       trim: true,
     },
-    whatsappPhone: {
+    description: {
       type: String,
-      required: true,
+      default: '',
       trim: true,
     },
-    nin: {
+    mediaUrl: {
       type: String,
-      required: true,
-      trim: true,
+      default: '',
     },
-    location: {
-      type: {
-        type: String,
-        enum: ["Point"],
-        default: "Point",
-      },
-      coordinates: {
-        type: [Number], // [longitude, latitude]
-        required: true,
-      },
-    },
-    stallPhotoUrl: {
+    mediaType: {
       type: String,
-      default: "",
+      enum: ['image', 'video', 'none'],
+      default: 'none',
     },
-    allocationDocUrl: {
+    mediaPublicId: {
       type: String,
-      default: "",
+      default: '',
     },
     isVerified: {
+      type: Boolean,
+      default: false,
+    },
+    isActive: {
       type: Boolean,
       default: true,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
 
-StallSchema.index({ location: "2dsphere" });
-
-module.exports = mongoose.model("Stall", StallSchema);
+module.exports = mongoose.model('Stall', stallSchema);

@@ -8,29 +8,32 @@ const cloudinary = require("cloudinary").v2;
 const Stall = require("./models/Stall");
 const Product = require("./models/Product");
 
+const stallRoutes = require("./routes/stallRoutes");
+const productRoutes = require("./routes/productRoutes");
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// 1. Global Middleware FIRST (before any routes)
 app.use(cors());
 app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
-// Cloudinary Configuration
+// 2. Cloudinary Configuration (strictly from environment variables)
 cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || "oja-ibadan",
-  api_key: process.env.CLOUDINARY_API_KEY || "863374828691512",
-  api_secret: process.env.CLOUDINARY_API_SECRET || "CLOUDINARY_SECRET_KEY",
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-// Multer In-Memory Storage
+// 3. Multer In-Memory Storage
 const storage = multer.memoryStorage();
 const upload = multer({ storage });
 
-// MongoDB Connection
+// 4. MongoDB Connection
 const mongoURI = process.env.MONGO_URI;
-
 if (!mongoURI) {
-  console.error("❌ ERROR: MONGO_URI is missing in your .env file!");
+  console.error("❌ ERROR: MONGO_URI is missing in your environment variables!");
 } else {
   mongoose
     .connect(mongoURI)
@@ -38,19 +41,22 @@ if (!mongoURI) {
     .catch((err) => console.error("❌ MongoDB Connection Error:", err.message));
 }
 
-// Health Check
+// 5. Health Check
 app.get("/", (req, res) => {
   res.json({ message: "Ọjà Ibadan Marketplace API is active and running." });
 });
 
-// 1. IMAGE UPLOAD ENDPOINT
+// 6. Mounted Modular Routes
+app.use("/api/stalls", stallRoutes);
+app.use("/api/products", productRoutes);
+
+// 7. Standalone Image Upload Endpoint (used by mobile app)
 app.post("/api/upload", upload.single("image"), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: "No image file provided." });
     }
 
-    // Upload stream buffer to Cloudinary
     const uploadStream = cloudinary.uploader.upload_stream(
       { folder: "oja_ibadan_products" },
       (error, result) => {
@@ -71,7 +77,7 @@ app.post("/api/upload", upload.single("image"), async (req, res) => {
   }
 });
 
-// 2. REGISTER STALL (Seller KYC)
+// 8. Register Stall (Seller KYC)
 app.post("/api/stalls/register", async (req, res) => {
   try {
     const {
@@ -113,10 +119,20 @@ app.post("/api/stalls/register", async (req, res) => {
   }
 });
 
-// 3. ADD PRODUCT
+// 9. Add Product (JSON route)
 app.post("/api/products/add", async (req, res) => {
   try {
-    const { stallId, title, category, price, isNegotiable, stock, parcelSize, imageUrls, videoReelUrl } = req.body;
+    const {
+      stallId,
+      title,
+      category,
+      price,
+      isNegotiable,
+      stock,
+      parcelSize,
+      imageUrls,
+      videoReelUrl,
+    } = req.body;
 
     const newProduct = new Product({
       stallId,
@@ -137,29 +153,10 @@ app.post("/api/products/add", async (req, res) => {
   }
 });
 
-// 4. GET PRODUCTS LIST
-app.get("/api/products", async (req, res) => {
-  try {
-    const { market, category } = req.query;
-    let filter = { isAvailable: true };
-    if (category) filter.category = category;
-
-    const products = await Product.find(filter).populate("stallId").sort({ createdAt: -1 });
-
-    const filtered = market
-      ? products.filter((p) => p.stallId && p.stallId.market === market)
-      : products;
-
-    res.json({ success: true, count: filtered.length, products: filtered });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// 5. REQUEST HAPPYHOUR DISPATCH
+// 10. Request HappyHour Dispatch
 app.post("/api/dispatch/request", async (req, res) => {
   try {
-    const { stallId, productId, dropoffAddress, dropoffCoordinates, recipientPhone } = req.body;
+    const { stallId, dropoffAddress, dropoffCoordinates, recipientPhone } = req.body;
 
     let stall = null;
     if (mongoose.Types.ObjectId.isValid(stallId)) {
@@ -173,7 +170,7 @@ app.post("/api/dispatch/request", async (req, res) => {
           stallAddress: stall.stallIdentifier,
           landmark: stall.landmark,
           phone: stall.whatsappPhone,
-          coordinates: stall.location.coordinates,
+          coordinates: stall.location?.coordinates || [3.9167, 7.4333],
         }
       : {
           shopName: "Mama Funke Provisions",
